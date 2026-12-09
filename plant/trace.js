@@ -1,17 +1,19 @@
 import { ensure, identifier, getStyle } from '../quality/catalog.js';
 import { affectedBatches, reportHistory } from '../quality/reports.js';
 import { inspectEvidence, releaseStatus } from '../quality/review.js';
+import { dayOf } from '../quality/rules.js';
 import { inventorySnapshot, stock } from './warehouse.js';
 
-export function dashboard(data) {
+export function dashboard(data, day = dayOf(new Date().toISOString())) {
   const batches = Object.values(data.batches).sort((a, b) => a.id.localeCompare(b.id)).map(batch => {
-    const inspection = inspectEvidence(data, batch);
+    const inspection = inspectEvidence(data, batch, { day });
     const disposition = releaseStatus(data, batch, inspection);
     const quantities = stock(batch);
     return {
       id: batch.id, style: getStyle(batch.style).title, manufactured: batch.manufactured,
       result: inspection.result, missing: inspection.missing, failed: inspection.failed,
       status: disposition.status, version: disposition.decision?.version ?? 0,
+      rule: inspection.rule.version, day,
       ...quantities, available: disposition.eligible ? quantities.remaining : 0,
     };
   });
@@ -24,20 +26,21 @@ export function dashboard(data) {
   return { revision: data.revision, batches, counts, quantities };
 }
 
-export function lotTrace(data, lot) {
+export function lotTrace(data, lot, day = dayOf(new Date().toISOString())) {
   identifier(lot, '物料');
   const batches = affectedBatches(data, 'material', lot);
   ensure(batches.length, 'lot', '没有该物料批号', 404);
   const usage = batches.map(batch => {
-    const inspection = inspectEvidence(data, batch);
+    const inspection = inspectEvidence(data, batch, { day });
     const matching = inspection.items.filter(item => item.target === 'material' && item.lot === lot);
     const decisions = batch.decisions.map(decision => ({
-      version: decision.version, outcome: decision.outcome,
+      version: decision.version, outcome: decision.outcome, day: decision.day,
+      rule: decision.rule?.version ?? 0,
       evidence: decision.requirements.filter(item => item.target === 'material' && item.lot === lot),
     }));
     return { batch: batch.id, style: getStyle(batch.style).title,
       roles: batch.parts.filter(part => part.lot === lot), matching, decisions,
-      inventory: inventorySnapshot(data, batch) };
+      inventory: inventorySnapshot(data, batch, day) };
   });
   const unique = new Map();
   for (const entry of usage) {

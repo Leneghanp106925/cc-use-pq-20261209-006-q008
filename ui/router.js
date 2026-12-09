@@ -93,9 +93,13 @@ export function mount(loaders) {
     return go(params.get('view') || 'queue', params.get('id') || '', false);
   }
   window.addEventListener('popstate', fromAddress);
-  document.querySelector('nav a').addEventListener('click', event => {
-    event.preventDefault();
-    go('queue');
-  });
+  for (const link of document.querySelectorAll('nav a')) {
+    link.addEventListener('click', event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const params = new URLSearchParams(link.href.split('?')[1] || '');
+      go(params.get('view') || 'queue');
+    });
+  }
   fromAddress();
 }

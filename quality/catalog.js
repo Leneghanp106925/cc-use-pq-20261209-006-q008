@@ -5,6 +5,7 @@ export const checks = Object.freeze({
   pull: { title: '附件拉力示例', scope: 'garment', method: 'SIM-PULL', unit: 'N', lower: 45, digits: 1 },
   shrink: { title: '洗后尺寸变化示例', scope: 'garment', method: 'SIM-WASH', unit: '%', lower: -3, upper: 3, digits: 1 },
   appearance: { title: '洗后外观示例', scope: 'garment', method: 'SIM-LOOK', unit: 'grade', lower: 3, upper: 5, digits: 0 },
+  attach: { title: '附件检查示例', scope: 'garment', method: 'SIM-ATT', unit: 'grade', lower: 3, upper: 5, digits: 0 },
 });
 
 export const styles = {

@@ -1,23 +1,32 @@
 import { createHash } from 'node:crypto';
 import { obligations, getCheck, ensure, amount, text } from './catalog.js';
-import { currentReport, locateReport, reportReference, resultOf } from './reports.js';
+import { currentReport, locateReport, reportReference, resultUnder } from './reports.js';
+import { dayOf, obligationsFor, ruleOn, ruleSummary } from './rules.js';
 
-export function inspectEvidence(data, batch) {
-  const requirements = obligations(batch);
+export function inspectEvidence(data, batch, options = {}) {
+  const day = options.day ?? dayOf(options.now ?? new Date().toISOString());
+  const rule = ruleOn(data, batch.style, day);
+  const requirements = obligationsFor(data, batch, day);
   const items = requirements.map(need => {
     const report = currentReport(data, need);
-    const result = report ? resultOf(report) : 'missing';
-    return { ...need, title: getCheck(need.code).title,
+    const result = report ? resultUnder(report, need.limits) : 'missing';
+    return { ...need, title: need.title ?? getCheck(need.code).title,
       result, report: report ? structuredClone(report) : null };
   });
   const failed = items.filter(item => item.result === 'failed');
   const missing = items.filter(item => item.result === 'missing');
+  const shortfalls = [...failed, ...missing].map(item => ({
+    role: item.role, target: item.target, lot: item.lot, code: item.code,
+    title: item.title, result: item.result,
+    reason: item.result === 'missing' ? 'missing-report' : 'outside-limit',
+    unit: item.unit, limits: item.limits, report: reportReference(item.report),
+  }));
   const fingerprint = createHash('sha256').update(JSON.stringify(items.map(item => ({
     role: item.role, target: item.target, lot: item.lot, code: item.code,
-    report: reportReference(item.report),
+    limits: item.limits, rule: item.ruleVersion, report: reportReference(item.report),
   })))).digest('hex');
   return {
-    batch: batch.id, fingerprint, items,
+    batch: batch.id, day, rule: ruleSummary(rule, batch.style), fingerprint, items, shortfalls,
     failed: failed.length, missing: missing.length,
     result: failed.length ? 'failed' : missing.length ? 'incomplete' : 'passed',
   };
@@ -43,7 +52,7 @@ export function registerDecision(data, batch, fields, time) {
   const expectedVersion = amount(fields.expectedVersion, '当前处置单编号', 0, 10000);
   const latest = lastDecision(batch);
   ensure((latest?.version ?? 0) === expectedVersion, 'decision-changed', '处置单已有新版', 409);
-  const inspection = inspectEvidence(data, batch);
+  const inspection = inspectEvidence(data, batch, { now: time });
   ensure(fields.fingerprint === inspection.fingerprint, 'evidence-changed',
     '检测报告已变动，请重新查看', 409, { fingerprint: inspection.fingerprint });
   ensure(['released', 'held'].includes(fields.outcome), 'outcome', '处置类别不合法');
@@ -56,10 +65,13 @@ export function registerDecision(data, batch, fields, time) {
     'same-decision', '该批相同依据已有正式处置', 409);
   const decision = {
     version: expectedVersion + 1, outcome: fields.outcome, actor: fields.actor,
-    timestamp: time, note, fingerprint: inspection.fingerprint,
+    timestamp: time, day: inspection.day, note, fingerprint: inspection.fingerprint,
+    rule: inspection.rule,
     style: batch.style, quantity: batch.quantity, parts: structuredClone(batch.parts),
-    requirements: inspection.items.map(({ role, target, lot, code, result, report }) => ({
-      role, target, lot, code, result, reference: reportReference(report),
+    requirements: inspection.items.map(({ role, target, lot, code, result, report,
+      limits, unit, method, title, ruleVersion }) => ({
+      role, target, lot, code, title, unit, method, limits, ruleVersion, result,
+      reference: reportReference(report),
     })),
   };
   batch.decisions.push(decision);

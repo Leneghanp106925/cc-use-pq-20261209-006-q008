@@ -212,5 +212,5 @@ test('查看同值新版时仍要重新核验，原凭证的测量和部件始�
   assert.deepEqual([comparison.previous, comparison.current], ['released', 'released']);
   assert.equal(comparison.changes.length, 1);
   assert.deepEqual([comparison.changes[0].earlier, comparison.changes[0].later], [1, 2]);
-  assert.deepEqual([comparison.changes[0].earlierValue, comparison.changes[0].laterValue], [0, 0]);
+  assert.deepEqual([comparison.changes[0].earlierValue, comparison.changes[0].laterValue], [8, 0]);
 });

@@ -31,13 +31,37 @@ function componentResults(context, quality) {
 function reports(context, inspection) {
   const rows = inspection.items.map(item => [
     item.role, item.lot, item.title, label(item.result),
+    item.limits ? (item.limits.upper !== null ? '≤ ' + item.limits.upper : '≥ ' + item.limits.lower) +
+      ' ' + item.unit : '—',
     item.report ? item.report.document + ' v' + item.report.revision : '待收录',
     item.report ? item.report.value + ' ' + item.report.unit : '—',
     el('div', {},
       action(item.report ? '收录更正' : '收录报告', 'report', context.id + ':' + item.role + ':' + item.code, context),
       reportDetails(context, item)),
   ]);
-  return panel('应检与实测', table(['部件', '批号', '项目', '结果', '报告', '测量', '查看'], rows));
+  return panel('应检与实测', table(['部件', '批号', '项目', '结果', '当前限值', '报告', '测量', '查看'], rows));
+}
+
+function shortfall(context, inspection) {
+  if (!inspection.shortfalls.length) {
+    return panel('需要补办的项目', el('p', {}, '当天适用制度的全部项目均已通过；仍需主管按最新报告集合签发放行。'));
+  }
+  const rows = inspection.shortfalls.map(item => [
+    item.role === 'finished' ? '成衣' : item.role, item.lot, item.title,
+    label(item.result), item.reason === 'missing-report' ? '须补该项报告' : '实测超出当天限值，须补合格报告',
+  ]);
+  return panel('需要补办的项目（不得因旧版项目齐全而自动视为合格）',
+    table(['部件', '批号', '项目', '现状', '补办要求'], rows));
+}
+
+function ruleNote(inspection) {
+  const rule = inspection.rule;
+  return details('当天适用制度', [
+    ['操作日', inspection.day],
+    ['制度版本', rule.version ? 'v' + rule.version + ' · 生效 ' + rule.effective : '模拟目录默认'],
+    ['适用范围', rule.scope],
+    ['项目数', rule.items.length ? rule.items.length + ' 项' : '默认'],
+  ]);
 }
 
 function decisionForm(context, data) {
@@ -90,8 +114,10 @@ export async function render(context) {
       ['检验', label(inspection.result)], ['处置', label(release.status)],
       ['在库数量', inventory.remaining], ['可出库数量', inventory.available],
     ]),
+    ruleNote(inspection),
     componentResults(context, data.quality),
     reports(context, inspection),
+    shortfall(context, inspection),
     decisionForm(context, data),
     history(context, batch),
   );

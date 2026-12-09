@@ -1,5 +1,6 @@
-import { checks, registerBatch, obligations } from '../quality/catalog.js';
+import { checks, registerBatch } from '../quality/catalog.js';
 import { normalizeReport, receiveReport } from '../quality/reports.js';
+import { obligationsFor } from '../quality/rules.js';
 import { empty } from './store.js';
 
 export function makeReport(requirement, revision = 1, value = undefined) {
@@ -14,6 +15,10 @@ export function makeReport(requirement, revision = 1, value = undefined) {
 }
 
 export function sample() {
+  return sampleAt(() => '2026-12-08T00:00:00.000Z');
+}
+
+export function sampleAt(clock = () => new Date().toISOString()) {
   const data = empty();
   const shell = { role: 'shell', lot: 'CT-21', supplier: '云棉织造' };
   const snap = { role: 'fastener', lot: 'SN-17', supplier: '星河配件' };
@@ -35,13 +40,17 @@ export function sample() {
   });
   const keys = new Set();
   for (const batch of Object.values(data.batches)) {
-    for (const requirement of obligations(batch)) {
+    for (const requirement of obligationsFor(data, batch, clock().slice(0, 10))) {
       const key = [requirement.target, requirement.lot, requirement.code].join('/');
       if (keys.has(key)) continue;
       keys.add(key);
       if (batch.id === 'G-102' && requirement.code === 'pull') continue;
       if (batch.id === 'G-201' && requirement.code === 'shrink') {
         receiveReport(data, normalizeReport(data, makeReport(requirement, 1, 4.2)));
+      } else if (requirement.code === 'metals') {
+        // 8 mg/kg: within the default 10 mg/kg demo limit, outside the tighter
+        // 5 mg/kg limit used by the rule-change exercise.
+        receiveReport(data, normalizeReport(data, makeReport(requirement, 1, 8)));
       } else {
         receiveReport(data, normalizeReport(data, makeReport(requirement)));
       }

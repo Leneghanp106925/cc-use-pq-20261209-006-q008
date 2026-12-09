@@ -1,5 +1,6 @@
 import { ensure, amount, identifier, text } from '../quality/catalog.js';
 import { inspectEvidence, releaseStatus } from '../quality/review.js';
+import { dayOf } from '../quality/rules.js';
 
 export function stock(batch) {
   const shipped = batch.movements.reduce((sum, move) => sum + move.quantity, 0);
@@ -17,13 +18,16 @@ export function dispatch(data, batch, body, timestamp) {
   ensure(expected === current.remaining, 'stock-changed', '库存已变动，请重新查看',
     409, current);
   ensure(quantity <= current.remaining, 'insufficient', '库存不足', 409, current);
-  const inspection = inspectEvidence(data, batch);
+  const day = dayOf(timestamp);
+  const inspection = inspectEvidence(data, batch, { day });
   const release = releaseStatus(data, batch, inspection);
   ensure(release.eligible, 'not-released', '当前证据或处置不允许出库', 409, { status: release.status });
   ensure(body.decision === release.decision.version && body.fingerprint === inspection.fingerprint,
-    'release-moved', '当前放行凭证已变动', 409);
+    'release-moved', '当前放行凭证已变动', 409,
+    { status: release.status, day, missing: inspection.missing, failed: inspection.failed });
   const move = {
-    reference, destination, quantity, timestamp, actor: body.actor,
+    reference, destination, quantity, timestamp, actor: body.actor, day,
+    rule: inspection.rule.version,
     decision: release.decision.version, fingerprint: inspection.fingerprint,
   };
   batch.movements.push(move);
@@ -34,13 +38,14 @@ export function shippingHistory(batch) {
   return batch.movements.slice().reverse();
 }
 
-export function inventorySnapshot(data, batch) {
-  const inspection = inspectEvidence(data, batch);
+export function inventorySnapshot(data, batch, day = dayOf(new Date().toISOString())) {
+  const inspection = inspectEvidence(data, batch, { day });
   const review = releaseStatus(data, batch, inspection);
   const quantities = stock(batch);
   return {
     batch: batch.id, ...quantities, decision: review.decision?.version ?? 0,
     release: review.status, fingerprint: inspection.fingerprint,
+    day, rule: inspection.rule, missing: inspection.missing, failed: inspection.failed,
     available: review.eligible ? quantities.remaining : 0,
     shipments: shippingHistory(batch),
   };

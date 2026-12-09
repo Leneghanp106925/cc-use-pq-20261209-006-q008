@@ -2,11 +2,11 @@ import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { Register } from './plant/store.js';
 import { Desk } from './plant/desk.js';
-import { sample } from './plant/demo.js';
+import { sample, sampleAt } from './plant/demo.js';
 import { server } from './plant/http.js';
 import { bundle } from './frontend-pipeline/bundle.js';
 
-export async function openDesk({ file = 'var/desk.json', dist = 'dist', port = 4173, clock, initial = sample } = {}) {
+export async function openDesk({ file = 'var/desk.json', dist = 'dist', port = 4173, clock, initial } = {}) {
   const directory = resolve(dist);
   let manifest;
   try { manifest = JSON.parse(await readFile(resolve(directory, 'manifest.json'), 'utf8')); }
@@ -14,7 +14,8 @@ export async function openDesk({ file = 'var/desk.json', dist = 'dist', port = 4
     if (error.code !== 'ENOENT') throw error;
     manifest = await bundle(directory);
   }
-  const desk = new Desk(new Register(resolve(file), initial), clock);
+  const source = initial ?? (clock ? () => sampleAt(clock) : sample);
+  const desk = new Desk(new Register(resolve(file), source), clock);
   const service = server(desk, directory, manifest);
   await new Promise((resolve, reject) => {
     service.once('error', reject);

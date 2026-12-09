@@ -67,9 +67,17 @@ export function reportHistory(data, target, lot, code) {
 
 export function resultOf(report) {
   const check = checks[report.code];
-  const lower = check.lower !== undefined && report.value < check.lower;
-  const upper = check.upper !== undefined && report.value > check.upper;
+  return resultWithin(report.value, { lower: check.lower, upper: check.upper });
+}
+
+export function resultWithin(value, limits) {
+  const lower = limits.lower !== undefined && limits.lower !== null && value < limits.lower;
+  const upper = limits.upper !== undefined && limits.upper !== null && value > limits.upper;
   return lower || upper ? 'failed' : 'passed';
+}
+
+export function resultUnder(report, limits) {
+  return resultWithin(report.value, limits);
 }
 
 export function reportReference(report) {

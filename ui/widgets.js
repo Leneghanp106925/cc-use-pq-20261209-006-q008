@@ -79,7 +79,7 @@ export function submit(labelText, output, action) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.message);
       output.textContent = result.replayed ? '已找回原办理结果' : '办理成功';
-      await finish(result);
+      if (typeof finish === 'function') await finish(result);
     } catch (error) {
       output.textContent = error.message;
       output.classList.add('problem');

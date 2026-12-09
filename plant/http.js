@@ -40,6 +40,7 @@ async function api(request, url, desk, response) {
   const [collection, id, action] = parts;
   if (method === 'GET') {
     if (collection === 'catalog' && parts.length === 1) return desk.catalog();
+    if (collection === 'rules' && parts.length === 1) return desk.rules();
     if (collection === 'dashboard' && parts.length === 1) return desk.dashboard();
     if (collection === 'reports' && parts.length === 1) {
       return desk.reports(url.searchParams.get('target'), url.searchParams.get('lot'), url.searchParams.get('code'));
@@ -74,6 +75,7 @@ async function api(request, url, desk, response) {
   if (method === 'POST') {
     const body = await readBody(request);
     if (collection === 'batches' && parts.length === 1) return desk.registerBatch(body);
+    if (collection === 'rules' && parts.length === 1) return desk.registerRule(body);
     if (collection === 'reports' && parts.length === 1) return desk.submitReport(body);
     if (collection === 'batches' && parts.length === 3 && action === 'decision') return desk.decide(id, body);
     if (collection === 'batches' && parts.length === 3 && action === 'ship') return desk.ship(id, body);
@@ -91,7 +93,8 @@ function shell(manifest, mode) {
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>' + title + '</title><link rel="stylesheet" href="/assets/' +
     htmlEscape(manifest.css) + '"></head><body><header class="mast"><div><p>质量与仓储 · 模拟记录</p>' +
-    '<h1>' + title + '</h1></div><nav aria-label="工作台导航"><a href="?">批次总览</a></nav></header>' +
+    '<h1>' + title + '</h1></div><nav aria-label="工作台导航"><a href="?">批次总览</a> · ' +
+    '<a href="?view=rules">检验制度</a></nav></header>' +
     '<main id="desk" aria-live="polite"><p>读取批次档案中…</p></main>' +
     '<footer>演示阈值与数据均为合成，不作为真实合规证明。</footer>' +
     '<script type="module" src="/assets/' + htmlEscape(entry) + '"></script></body></html>';

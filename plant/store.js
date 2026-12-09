@@ -5,13 +5,27 @@ import { ensure, identifier } from '../quality/catalog.js';
 import { locateReport } from '../quality/reports.js';
 
 export function empty() {
-  return { schema: 1, revision: 0, batches: {}, reports: {}, receipts: {} };
+  return { schema: 1, revision: 0, batches: {}, reports: {}, rules: [], receipts: {} };
 }
 
 export function validateSnapshot(data) {
   ensure(data && data.schema === 1 && Number.isSafeInteger(data.revision) && data.revision >= 0,
     'snapshot', '档案版本不合法', 500);
   ensure(data.batches && data.reports && data.receipts, 'snapshot', '档案缺少栏目', 500);
+  if (data.rules !== undefined) {
+    ensure(Array.isArray(data.rules), 'snapshot', '制度栏目无效', 500);
+    const versions = new Set();
+    for (const rule of data.rules) {
+      ensure(Number.isSafeInteger(rule.version) && rule.version > 0 && !versions.has(rule.version)
+        && typeof rule.effective === 'string'
+        && Array.isArray(rule.styles) && rule.styles.length > 0
+        && Array.isArray(rule.items) && rule.items.length > 0
+        && rule.items.every(item => item.lower !== null || item.upper !== null),
+      'snapshot', '制度版本无效', 500);
+      versions.add(rule.version);
+    }
+    data.rules.sort((a, b) => a.version - b.version);
+  }
   const shipmentIds = new Set();
   for (const [id, batch] of Object.entries(data.batches)) {
     ensure(batch.id === id && Number.isSafeInteger(batch.quantity) && batch.quantity > 0,
@@ -73,6 +87,7 @@ export class Register {
     this.save = save;
     try {
       this.#state = JSON.parse(readFileSync(path, 'utf8'));
+      if (this.#state && this.#state.rules === undefined) this.#state.rules = [];
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
       this.#state = initial();

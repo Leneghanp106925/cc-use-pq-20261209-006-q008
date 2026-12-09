@@ -1,6 +1,7 @@
 import { stations, styles, checks, role, findBatch, registerBatch } from '../quality/catalog.js';
 import { normalizeReport, receiveReport, reportHistory, affectedBatches } from '../quality/reports.js';
 import { inspectEvidence, releaseStatus, registerDecision, certificate, compareDecision } from '../quality/review.js';
+import { normalizeRule, registerRule, rulesView, dayOf } from '../quality/rules.js';
 import { qualityLabel } from '../quality/summary.js';
 import { dispatch, inventorySnapshot } from './warehouse.js';
 import { dashboard, lotTrace } from './trace.js';
@@ -11,12 +12,17 @@ export class Desk {
     this.clock = clock;
   }
 
+  today() {
+    return dayOf(this.clock());
+  }
+
   catalog() {
-    return structuredClone({ stations, styles, checks });
+    const data = this.register.read(data => rulesView(data, this.today()));
+    return structuredClone({ stations, styles, checks, rules: data });
   }
 
   dashboard() {
-    return this.register.read(dashboard);
+    return this.register.read(data => dashboard(data, this.today()));
   }
 
   registerBatch(body) {
@@ -25,6 +31,19 @@ export class Desk {
       const batch = registerBatch(data, body);
       return { batch: batch.id, quantity: batch.quantity };
     });
+  }
+
+  registerRule(body) {
+    role(body.actor, 'release');
+    return this.register.commit(body.actor, body.request, 'register-rule', body, data => {
+      const rule = normalizeRule(data, body);
+      const record = registerRule(data, rule, body.actor, this.clock());
+      return { rule: record, active: rulesView(data, this.today()).active };
+    });
+  }
+
+  rules() {
+    return this.register.read(data => rulesView(data, this.today()));
   }
 
   submitReport(body) {
@@ -46,9 +65,9 @@ export class Desk {
   inspection(id) {
     return this.register.read(data => {
       const batch = findBatch(data, id);
-      const inspection = inspectEvidence(data, batch);
+      const inspection = inspectEvidence(data, batch, { day: this.today() });
       return { batch, inspection, quality: qualityLabel(batch, inspection), release: releaseStatus(data, batch, inspection),
-        inventory: inventorySnapshot(data, batch) };
+        inventory: inventorySnapshot(data, batch, this.today()) };
     });
   }
 
@@ -57,7 +76,7 @@ export class Desk {
     return this.register.commit(body.actor, body.request, 'decision', { id, body }, data => {
       const batch = findBatch(data, id);
       const decision = registerDecision(data, batch, body, this.clock());
-      return { id, decision, inventory: inventorySnapshot(data, batch) };
+      return { id, decision, inventory: inventorySnapshot(data, batch, this.today()) };
     });
   }
 
@@ -70,7 +89,7 @@ export class Desk {
   }
 
   inventory(id) {
-    return this.register.read(data => inventorySnapshot(data, findBatch(data, id)));
+    return this.register.read(data => inventorySnapshot(data, findBatch(data, id), this.today()));
   }
 
   ship(id, body) {
@@ -80,6 +99,6 @@ export class Desk {
   }
 
   trace(lot) {
-    return this.register.read(data => lotTrace(data, lot));
+    return this.register.read(data => lotTrace(data, lot, this.today()));
   }
 }

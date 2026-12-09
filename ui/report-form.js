@@ -29,14 +29,15 @@ export async function render(context) {
       send.disabled = false;
     },
   ]);
-  const range = [rubric.lower === undefined ? '' : '下限 ' + rubric.lower,
-    rubric.upper === undefined ? '' : '上限 ' + rubric.upper].filter(Boolean).join(' / ');
+  const range = [rubric.lower === undefined ? '' : '目录下限 ' + rubric.lower,
+    rubric.upper === undefined ? '' : '目录上限 ' + rubric.upper].filter(Boolean).join(' / ');
   context.root.replaceChildren(
     el('div', { class: 'page-title' }, el('h2', {}, '检验报告 ' + item.title),
       action('返回检验', 'inspection', id, context)),
     details('模拟检测项目（非真实标准）', [
       ['样品', item.lot], ['检测方法', rubric.method], ['单位', rubric.unit],
-      ['演示阈值', range], ['当前结果', label(item.result)],
+      ['当天限值', item.limits ? (item.limits.upper !== null ? '≤ ' + item.limits.upper : '≥ ' + item.limits.lower) : range],
+      ['当前结果', label(item.result)],
     ]),
     panel('检验员收录', el('p', {}, '魏工 · 检验员'),
       field('报告号', documentId), field('实验室', laboratory), field('检测日', tested),
